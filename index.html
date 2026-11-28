@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IBAF Archi</title>
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--tx:#1d1d1b;--mut:#6b6b66;--ac:#c2410c;--bd:#e4e0d6}
+@media (prefers-color-scheme:dark){:root{--bg:#171716;--card:#232321;--tx:#f1efe9;--mut:#9a9890;--ac:#fb923c;--bd:#37352f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;max-width:520px;margin:0 auto;padding:12px 16px 150px}
+header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+header img{width:44px;height:44px;object-fit:contain}
+h1{font-size:19px;margin:0}h2{font-size:16px;margin:18px 0 8px}
+.sub{color:var(--mut);font-size:13px;margin:0 0 12px}
+.card{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin-bottom:10px;text-decoration:none}
+.card b{display:block;font-size:15px}.card span,.card small{color:var(--mut);font-size:13px}
+button.card{cursor:pointer}
+.back{background:none;border:0;color:var(--ac);font:inherit;padding:0 0 8px;cursor:pointer}
+input,textarea{font:inherit;font-size:16px;width:100%;padding:10px 12px;margin-bottom:8px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+.btn{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;cursor:pointer}
+.btn.alt{background:none;color:var(--ac);border:1px solid var(--ac)}
+.err{color:#dc2626;font-size:13px;min-height:18px}
+.ban{display:block;width:100%;height:140px;object-fit:cover;border-radius:12px;margin-bottom:12px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--bd);display:flex;max-width:520px;margin:0 auto;padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;background:none;border:0;padding:12px 4px;font:inherit;font-size:12px;color:var(--mut);cursor:pointer}
+nav button.on{color:var(--ac);font-weight:600}
+.msg{max-width:82%;background:var(--card);border:1px solid var(--bd);border-radius:14px 14px 14px 4px;padding:8px 12px;margin:0 0 8px;font-size:14px;white-space:pre-wrap;word-break:break-word}
+.msg.me{margin-left:auto;background:var(--ac);color:#fff;border-color:var(--ac);border-radius:14px 14px 4px 14px}
+.msg small{display:block;font-size:11px;color:var(--ac);font-weight:600}
+.msg i{display:block;text-align:right;font-size:10px;opacity:.7;font-style:normal;margin-top:2px}
+.bar{position:fixed;left:0;right:0;bottom:calc(46px + env(safe-area-inset-bottom,0px));max-width:520px;margin:0 auto;display:flex;gap:8px;padding:8px 12px;background:var(--bg);border-top:1px solid var(--bd)}
+.bar input{margin:0;border-radius:20px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav id="nav"></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+/* ====== 1) COLLE TES CLÉS SUPABASE ICI ====== */
+var SUPABASE_URL="https://tbxlzjczeyyxtzjhxuke.supabase.co";
+var SUPABASE_KEY="sb_publishable_bOGTRnk3xLkGm5LORFPMVA_GwdnWDZV";
+/* ============================================ */
+
+var SUBJECTS=["Initiation au dessin d’architecture","Histoire de l’architecture","Mathématiques et géométrie","Construction et matériaux"];
+var CHANNELS=["Général · Archi L1"].concat(SUBJECTS).concat(["Entraide et petites annonces"]);
+var CONFIG_OK=SUPABASE_URL.indexOf("http")===0&&!!window.supabase;
+var sb=null;
+try{if(CONFIG_OK)sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY)}catch(err){CONFIG_OK=false}
+function setupMsg(){
+ document.getElementById("app").innerHTML='<img class="ban" src="banniere.jpg" alt=""><h1>IBAF Archi</h1><div class="card"><b>Application pas encore configurée</b><span>Colle tes clés Supabase (SUPABASE_URL et SUPABASE_KEY) en haut du script dans index.html, puis mets le dossier en ligne. Si les clés sont déjà collées, vérifie ta connexion internet et recharge la page.</span></div>';
+}
+var $=function(s){return document.querySelector(s)};
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+var user=null,admin=false,tab="home",ch=null,sub=null,sock=null;
+function name(){return (user&&user.user_metadata&&user.user_metadata.name)||"Étudiant"}
+function hm(d){d=new Date(d);return("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)}
+function head(t,s){return '<header><img src="logo.png" alt="" onerror="this.style.display=\'none\'"><div><h1>'+t+'</h1>'+(s?'<p class="sub" style="margin:0">'+s+'</p>':'')+'</div></header>'}
+
+async function setUser(u){
+ user=u||null;admin=false;
+ if(user){var r=await sb.from("admins").select("user_id").eq("user_id",user.id);admin=!!(r.data&&r.data.length)}
+ render();
+}
+if(!CONFIG_OK){setupMsg()}else{
+sb.auth.getSession().then(function(r){setUser(r.data.session&&r.data.session.user)});
+sb.auth.onAuthStateChange(function(_,s){var id=s&&s.user?s.user.id:null;if(id!==(user&&user.id))setUser(s&&s.user)});
+}
+
+async function auth(mode){
+ var email=$("#em").value.trim(),pw=$("#pw").value,nm=$("#nm").value.trim();
+ if(mode==="up"&&!nm){$("#err").textContent="Entre ton nom.";return}
+ var r=mode==="up"?await sb.auth.signUp({email:email,password:pw,options:{data:{name:nm}}}):await sb.auth.signInWithPassword({email:email,password:pw});
+ if(r.error)$("#err").textContent=r.error.message;
+}
+function logout(){sb.auth.signOut()}
+
+function authView(){
+ return '<img class="ban" src="banniere.jpg" alt="">'+head("IBAF Archi","Connecte-toi pour retrouver ta promotion")+
+ '<div class="card"><input id="nm" placeholder="Ton nom (pour créer un compte)"><input id="em" type="email" placeholder="E-mail"><input id="pw" type="password" placeholder="Mot de passe (6 caractères minimum)"><p class="err" id="err"></p><button class="btn" onclick="auth(\'in\')">Connexion</button> <button class="btn alt" onclick="auth(\'up\')">Créer un compte</button></div>';
+}
+
+async function render(){
+ var app=$("#app"),nav=$("#nav");
+ if(sock){sb.removeChannel(sock);sock=null}
+ if(!user){app.innerHTML=authView();nav.innerHTML="";return}
+ var T=[["home","Accueil"],["cours","Cours"],["infos","Infos"],["chat","Discussions"]];
+ nav.innerHTML=T.map(function(t){return '<button class="'+(tab===t[0]?"on":"")+'" onclick="go(\''+t[0]+'\')">'+t[1]+'</button>'}).join("");
+ if(tab==="home")return home();
+ if(tab==="cours")return cours();
+ if(tab==="infos")return infos();
+ return chat();
+}
+function go(t){tab=t;ch=null;sub=null;render()}
+
+async function annList(n){
+ var r=await sb.from("announcements").select("*").order("created_at",{ascending:false}).limit(n);
+ var d=r.data||[];
+ return d.length?d.map(function(a){return '<div class="card"><b>'+esc(a.title)+'</b><span>'+esc(a.body)+'</span><br><small>'+esc(a.author)+' · '+new Date(a.created_at).toLocaleDateString("fr-FR")+'</small></div>'}).join(""):'<p class="sub">Aucune annonce pour le moment.</p>';
+}
+async function home(){
+ var a=await annList(3);
+ $("#app").innerHTML='<img class="ban" src="banniere.jpg" alt="">'+head("IBAF Archi","Bonjour "+esc(name())+(admin?" · délégué":""))+'<h2>Dernières annonces</h2>'+a+'<h2>Matières</h2>'+SUBJECTS.map(function(s,i){return '<button class="card" onclick="tab=\'cours\';sub=SUBJECTS['+i+'];render()"><b>'+esc(s)+'</b></button>'}).join("")+'<br><button class="btn alt" onclick="logout()">Déconnexion</button>';
+}
+async function infos(){
+ var a=await annList(50);
+ var f=admin?'<div class="card"><input id="at" placeholder="Titre de l’annonce"><textarea id="ab" rows="3" placeholder="Message"></textarea><button class="btn" onclick="postAnn()">Publier</button></div>':'';
+ $("#app").innerHTML=head("Annonces","Infos officielles et événements")+f+a;
+}
+async function postAnn(){
+ var t=$("#at").value.trim();if(!t)return;
+ var r=await sb.from("announcements").insert({title:t,body:$("#ab").value.trim(),author:name()});
+ if(r.error)alert(r.error.message);else render();
+}
+async function cours(){
+ if(sub===null){
+  $("#app").innerHTML=head("Matières et cours","Choisis une matière")+SUBJECTS.map(function(s,i){return '<button class="card" onclick="sub=SUBJECTS['+i+'];render()"><b>'+esc(s)+'</b></button>'}).join("");return;
+ }
+ var r=await sb.from("courses").select("*").eq("subject",sub).order("created_at",{ascending:false});
+ var d=r.data||[];
+ var up=admin?'<div class="card"><input id="ft" placeholder="Titre du fichier"><input id="fl" type="file"><button class="btn" onclick="upload()">Ajouter</button></div>':'';
+ $("#app").innerHTML='<button class="back" onclick="sub=null;render()">← Retour</button>'+head(esc(sub),"Supports de cours")+up+(d.length?d.map(function(c){return '<a class="card" target="_blank" rel="noopener" href="'+esc(c.url)+'"><b>'+esc(c.title)+'</b><small>Ouvrir / télécharger</small></a>'}).join(""):'<p class="sub">Aucun fichier pour le moment.</p>');
+}
+async function upload(){
+ var f=$("#fl").files[0];if(!f){alert("Choisis un fichier.");return}
+ var p=Date.now()+"-"+f.name.replace(/[^\w.-]/g,"_");
+ var u=await sb.storage.from("cours").upload(p,f);
+ if(u.error){alert(u.error.message);return}
+ var url=sb.storage.from("cours").getPublicUrl(p).data.publicUrl;
+ var r=await sb.from("courses").insert({subject:sub,title:$("#ft").value.trim()||f.name,url:url});
+ if(r.error)alert(r.error.message);else render();
+}
+
+function bubble(m){
+ var me=m.user_id===user.id;
+ return '<div class="msg'+(me?' me':'')+'" data-id="'+m.id+'">'+(me?'':'<small>'+esc(m.author)+'</small>')+esc(m.body||"")+(m.image_url?'<a href="'+esc(m.image_url)+'" target="_blank" rel="noopener"><img src="'+esc(m.image_url)+'" alt="" style="max-width:100%;border-radius:8px;display:block;margin-top:4px"></a>':'')+'<i>'+hm(m.created_at)+'</i></div>';
+}
+function addMsg(m){
+ var l=$("#list");if(!l||l.querySelector('[data-id="'+m.id+'"]'))return;
+ l.insertAdjacentHTML("beforeend",bubble(m));window.scrollTo(0,document.body.scrollHeight);
+}
+async function chat(){
+ if(ch===null){
+  $("#app").innerHTML=head("Discussions","Toute la promotion, au même endroit")+CHANNELS.map(function(c,i){return '<button class="card" onclick="ch=CHANNELS['+i+'];render()"><b>'+esc(c)+'</b></button>'}).join("");return;
+ }
+ var r=await sb.from("messages").select("*").eq("channel",ch).order("created_at",{ascending:false}).limit(100);
+ var d=(r.data||[]).reverse();
+ $("#app").innerHTML='<button class="back" onclick="ch=null;render()">← Retour</button>'+head(esc(ch),"")+'<div id="list">'+d.map(bubble).join("")+'</div><form class="bar" onsubmit="send(event)"><label class="btn alt" style="padding:8px 12px;display:flex;align-items:center;margin:0">📷<input id="ph" type="file" accept="image/*" hidden onchange="sendPhoto()"></label><input id="msg" autocomplete="off" placeholder="Écrire un message…"><button class="btn">Envoyer</button></form>';
+ window.scrollTo(0,document.body.scrollHeight);
+ var c=ch;
+ sock=sb.channel("m-"+c).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"channel=eq."+c},function(p){addMsg(p.new)}).subscribe();
+}
+function shrink(f){return new Promise(function(ok,ko){var im=new Image();im.onload=function(){var s=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext("2d").drawImage(im,0,0,c.width,c.height);c.toBlob(function(b){b?ok(b):ko()},"image/jpeg",0.8)};im.onerror=ko;im.src=URL.createObjectURL(f)})}
+async function sendPhoto(){
+ var f=$("#ph").files[0];if(!f)return;
+ var b;try{b=await shrink(f)}catch(e){alert("Image illisible.");return}
+ var p=user.id+"/"+Date.now()+".jpg";
+ var u=await sb.storage.from("chat").upload(p,b,{contentType:"image/jpeg"});
+ if(u.error){alert(u.error.message);return}
+ var url=sb.storage.from("chat").getPublicUrl(p).data.publicUrl;
+ var r=await sb.from("messages").insert({channel:ch,author:name(),body:$("#msg").value.trim(),image_url:url}).select().single();
+ if(r.error){alert(r.error.message);return}
+ $("#msg").value="";addMsg(r.data);
+}
+async function send(ev){
+ ev.preventDefault();
+ var i=$("#msg"),v=i.value.trim();if(!v)return;
+ i.value="";
+ var r=await sb.from("messages").insert({channel:ch,author:name(),body:v}).select().single();
+ if(r.error){alert(r.error.message);return}
+ addMsg(r.data);i.focus();
+}
+</script>
+</body>
+</html>
